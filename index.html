@@ -71,6 +71,7 @@ tfoot td{font-weight:800;background:rgba(232,169,59,.15)}
 .head{text-align:center;line-height:1.2;margin-bottom:6px}.head b{display:block;font-size:24px;color:#12606e}.head small{font-size:10px;color:#777}
 .info{gap:8px!important}.info div{border:0!important;border-radius:10px;padding:8px 10px!important;border-top:4px solid #12606e!important;background:#e3f4f6}.info div:nth-child(2){background:#fdf3d7;border-top-color:#c9a227!important}.info div:nth-child(3){background:#efe9fb;border-top-color:#7c55c7!important}.info div:nth-child(4){background:#e6f6e9;border-top-color:#2e8b57!important}.info b{font-size:13px}
 .brand i{display:inline-block;width:18px;line-height:18px;border:2px solid #c9a227;border-radius:5px;background:#12606e;color:#fff;font-style:normal;font-weight:800}.brand b{color:#1c6f86}}</style>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#12606e"><link rel="apple-touch-icon" href="icon-192.png"><link rel="icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes">
 </head>
 <body>
 <aside><div class="logo"><i>👥</i><span>gama-hr27<small style="display:block;font-size:11px;font-weight:400">eldeep-erp</small></span></div>
@@ -405,11 +406,11 @@ const picked=()=>emps.filter(e=>!sE||e.id===sE).map(calc);
 V.slip=[()=>{const C=picked(),one=sE&&C[0];return card('مفردات المرتب',`<div class="bar"><select id="p_e"><option value="">كل الموظفين</option>${empOpts(sE)}</select>${dates()}${one?`<label>أيام العمل <input type="number" id="p_w" min="0" value="${one.work}" style="width:80px"></label>`:''}</div>
  <div class="bar">${[['sal','المرتب فقط'],['inc','الحافز فقط'],['all','الاتنين']].map(x=>`<button class="btn g" data-p="${x[0]}">🖨 ${x[1]}</button><button class="btn o" data-x="${x[0]}">Excel</button>`).join('')}</div>${F>T?'<p>الفترة غير صحيحة</p>':sumTable(C)}`)},
  ()=>{dEv();$('#p_e').onchange=e=>{sE=e.target.value;draw()};if($('#p_w'))$('#p_w').onchange=e=>{ov[sE+F+T]=Math.max(0,+e.target.value);draw()};
- const go=f=>F>T||!emps.length?toast('راجع الفترة والموظفين'):f(picked());
+ const go=f=>F>T||!emps.length?toast('راجع الفترة والموظفين'):whenSynced(()=>f(picked()));
  document.querySelectorAll('#app [data-p]').forEach(b=>b.onclick=()=>go(C=>printRep(C.map(c=>slip(c,b.dataset.p)).join(''))));
  document.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>go(C=>excel(C,b.dataset.x)))}];
 V.all=[()=>card('المرتبات',`<div class="bar">${dates()}<button class="btn g" id="s_p">🖨 PDF / طباعة</button><button class="btn o" id="s_x">Excel بالتفاصيل</button></div><div class="wrap">${sumTable(emps.map(calc))}</div>`),
- ()=>{dEv();$('#s_p').onclick=()=>printRep(`<h2>كشف المرتبات المجمع</h2><p>${period()}</p>${sumTable(emps.map(calc))}`,true);$('#s_x').onclick=()=>excel(emps.map(calc),'all')}];
+ ()=>{dEv();$('#s_p').onclick=()=>whenSynced(()=>printRep(`<h2>كشف المرتبات المجمع</h2><p>${period()}</p>${sumTable(emps.map(calc))}`,true));$('#s_x').onclick=()=>whenSynced(()=>excel(emps.map(calc),'all'))}];
 const KINDS={'نصف يوم عن كل يوم تارجت':'قيمة_اليوم ÷ 2 × أيام_التارجت','مبلغ عن كل يوم تارجت':'القيمة × أيام_التارجت','مبلغ عند تحقيق 20 يوم':'إذا(أيام_التارجت >= 20, القيمة, 0)','نسبة من إيراد الوردية':'الإيراد × القيمة ÷ 100','مبلغ عن كل حالة':'الحالات × القيمة','مبلغ ثابت':'القيمة'};
 const month=()=>rm||(rm=T.slice(0,7));
 V.plan=[()=>{const m=month(),P=plans[m]||{};return card('بنود الشهر',`<div class="bar"><input type="month" id="m" value="${m}"><input type="month" id="cf"><button class="btn o" id="cp">نسخ من هذا الشهر</button></div>
@@ -547,7 +548,7 @@ function merge(){aEmps=[];aShifts=[];aRecs=[];yIdx=null;const st=[];for(const id
  aState=!st.length||st.every(v=>v=='off')?'off':st.every(v=>v=='ok')?'ok':st.includes('load')?'load':'err'}
 const changed=()=>{merge();later()};
 function records(id){const x=S[id],k=F+'|'+T;if(!x.db||x.range===k)return;x.range=k;if(x.rec)x.rec();x.state='load';x.recs=[];
- x.rec=x.db.collection('records').where('date','>=',F).where('date','<=',T).onSnapshot(q=>{if(q.metadata.fromCache)return;x.recs=q.docs.map(d=>d.data());x.state='ok';changed()},er=>{x.state='err';x.range='';toast('تعذر قراءة سجلات '+sources()[id]?.name+': '+er.code);changed()})}
+ x.rec=x.db.collection('records').where('date','>=',F).where('date','<=',T).onSnapshot({includeMetadataChanges:true},q=>{if(q.metadata.fromCache)return;x.recs=q.docs.map(d=>d.data());x.state='ok';changed()},er=>{x.state='err';x.err=er.code;toast('تعذر قراءة سجلات '+sources()[id]?.name+': '+er.code);changed()})}
 function sync(){for(const id in S)records(id);merge()}
 function open_(id,c){const A=firebase.initializeApp({apiKey:c.apiKey,authDomain:c.authDomain,projectId:c.projectId,appId:c.appId},id==='main'?'att':'att_'+id+'_'+c.projectId);
  const x=S[id]={key:c.apiKey+c.projectId,app:A,auth:A.auth(),db:null,un:[],rec:null,range:'',emps:[],shifts:[],set:{},recs:[],state:'off'};
@@ -568,16 +569,23 @@ function editSource(id){const c=sources()[id]||{};modal(id?'تعديل نظام 
    if(Object.entries(sources()).some(([k,v])=>k!==id&&v.projectId===f.projectId))return toast('نفس قاعدة البيانات مضافة بالفعل');
    saveSources(id||uid(),{name,url,apiKey:f.apiKey,authDomain:f.authDomain||f.projectId+'.firebaseapp.com',projectId:f.projectId,appId:f.appId||''});toast('تم الحفظ')})()})}
 function sourcesCard(){const st={off:'محتاج تسجيل دخول',load:'جاري التحميل…',ok:'متصل ✅',err:'خطأ في القراءة'};
- return `<div class="card"><h3>أنظمة الحضور المربوطة</h3><div class="bar"><button class="btn" id="z_add">+ إضافة نظام</button></div>${tb(['الاسم','الرابط','الحالة','موظفين',''],Object.entries(sources()).map(([id,c])=>{const x=S[id];return[esc(c.name),`<a href="${esc(c.url)}" target="_blank" rel="noopener" dir="ltr">${esc(c.url)}</a>`,st[x?.state||'off'],x?.emps.length||0,
+ return `<div class="card"><h3>أنظمة الحضور المربوطة</h3><div class="bar"><button class="btn" id="z_add">+ إضافة نظام</button><button class="btn o" id="z_sy">🔄 مزامنة الآن</button></div>${why().map(w=>`<p style="color:var(--red)">${esc(w.name)}: ${w.t}</p>`).join('')}${tb(['الاسم','الرابط','الحالة','موظفين',''],Object.entries(sources()).map(([id,c])=>{const x=S[id];return[esc(c.name),`<a href="${esc(c.url)}" target="_blank" rel="noopener" dir="ltr">${esc(c.url)}</a>`,st[x?.state||'off'],x?.emps.length||0,
  `${x&&!x.db?`<button class="btn s" data-zl="${id}">دخول</button> `:''}<button class="btn s o" data-ze="${id}">تعديل</button> <button class="btn s r" data-zd="${id}">حذف</button>`]}))}</div>`}
 function sourcesEvents(){const all=(k,f)=>document.querySelectorAll(`[data-${k}]`).forEach(b=>b.onclick=()=>f(b.dataset[k]));
  $('#z_add').onclick=()=>editSource('');all('ze',editSource);all('zd',id=>ask('حذف هذا الربط؟ بصماته لن تدخل في الحساب.',()=>saveSources(id,null)));
- all('zl',id=>modal('دخول: '+esc(sources()[id].name),`<div class="grid"><label>إيميل المدير<input id="z_e" type="email" dir="ltr"></label><label>الباسورد<input id="z_p" type="password"></label></div>`,()=>{S[id]?.auth.signInWithEmailAndPassword($('#z_e').value.trim(),$('#z_p').value).catch(()=>toast('بيانات الدخول غير صحيحة'))},'دخول'))}
+ all('zl',login);$('#z_sy').onclick=()=>{resync();toast('جاري المزامنة')}}
 const draw0=draw;draw=function(){sync();draw0()};
 const ready=()=>aState=='ok';
+const why=()=>Object.entries(sources()).filter(([id])=>S[id]?.state!='ok').map(([id,c])=>{const x=S[id];return{id,name:c.name,t:!x?'مكتبة الربط لم تتحمل (راجع النت وحدّث الصفحة)':!x.db?'لم يتم تسجيل الدخول على هذا الرابط':x.state=='err'?(x.err=='permission-denied'?'الحساب ليس له صلاحية قراءة البصمات (ادخل بحساب مدير برنامج الحضور)':'خطأ: '+x.err):'لم يصل رد من السيرفر (راجع النت)'}});
+function login(id){modal('دخول: '+esc(sources()[id].name),`<p class="sub">إيميل وباسورد مدير برنامج الحضور</p><div class="grid"><label>الإيميل<input id="z_e" type="email" dir="ltr"></label><label>الباسورد<input id="z_p" type="password"></label></div>`,()=>{const x=S[id];if(!x){toast('حدّث الصفحة وجرب تاني');return}x.auth.signInWithEmailAndPassword($('#z_e').value.trim(),$('#z_p').value).then(()=>toast('تم الدخول، جاري المزامنة')).catch(e=>toast('فشل الدخول: '+e.code))},'دخول')}
+function resync(){for(const id in S){const x=S[id];if(x.db){x.range='';records(id)}}changed()}
+/* ينتظر المزامنة حتى 8 ثوان، ثم يوضح السبب */
+function whenSynced(go){sync();if(ready())return go();toast('جاري مزامنة الحضور…');let n=0;const t=setInterval(()=>{const W=why(),wait=W.some(w=>!S[w.id]||S[w.id].state=='load');
+ if(ready()){clearInterval(t);return go()}if(++n<16&&(wait||!W.length))return;clearInterval(t);const off=W.find(w=>S[w.id]&&!S[w.id].db);if(off)return login(off.id);
+ ask((W.map(w=>esc(w.name)+': '+w.t).join(' — ')||'لا يوجد نظام حضور مربوط')+'. تطبع بدون حضور؟',go)},500)}
 const pr0=printRep,ex0=excel;
-printRep=(...a)=>ready()?pr0(...a):ask('سجلات الحضور غير محملة. تطبع بدونها؟',()=>pr0(...a));
-excel=(...a)=>ready()?ex0(...a):ask('سجلات الحضور غير محملة. تصدر بدونها؟',()=>ex0(...a));
+printRep=(...a)=>whenSynced(()=>pr0(...a));
+excel=(...a)=>whenSynced(()=>ex0(...a));
 
 /* سجل الموظف */
 const HL=['التاريخ','اليوم','حضور','انصراف','تأخير (د)','انصراف مبكر (د)','إضافي (د)','الحالة','المصدر'];
@@ -599,9 +607,18 @@ V.att=[()=>linkCard()+att0(),()=>{att0e();const on=(i,f)=>{if($(i))$(i).onchange
  document.querySelectorAll('[data-m]').forEach(s=>s.onchange=()=>push({['link/map/'+tkey(s.dataset.m)]:s.value||null}));
  sourcesEvents();
  const e=emps.find(x=>x.id===yE);if(!e)return;
- $('#y_pr').onclick=()=>printRep(`<h2>سجل الحضور والانصراف</h2><p><b>${esc(e.name)}</b> — ${period()}</p>${sums(e,logRows(e))}${tb(HL,logRows(e))}`,true);
+ $('#y_pr').onclick=()=>whenSynced(()=>printRep(`<h2>سجل الحضور والانصراف</h2><p><b>${esc(e.name)}</b> — ${period()}</p>${sums(e,logRows(e))}${tb(HL,logRows(e))}`,true));
  $('#y_x').onclick=()=>{const w=XLSX.utils.book_new();w.Workbook={Views:[{RTL:true}]};const s=XLSX.utils.aoa_to_sheet([['الديب للمحاسبة والبرمجيات - 01119180697'],[`${e.name} من ${F} إلى ${T}`],[],HL,...logRows(e)]);s['!cols']=HL.map(()=>({wch:16}));XLSX.utils.book_append_sheet(w,s,'الحضور');XLSX.writeFile(w,`حضور ${e.name} ${F}.xlsx`)}}];
 if(window.firebase&&firebase.apps.length){firebase.auth().onAuthStateChanged(u=>{if(u)db.ref('hr/link').on('value',s=>{LK=s.val()||{};reconcile()},()=>{})});connect()}
+</script>
+<button id="pwa" class="btn noprint" style="position:fixed;bottom:12px;left:12px;z-index:50">📲 تثبيت التطبيق</button>
+<script>
+(()=>{const b=document.getElementById('pwa');let ev=null;
+if(matchMedia('(display-mode: standalone)').matches||navigator.standalone){b.remove();return}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e});
+addEventListener('appinstalled',()=>b.remove());
+b.onclick=()=>{if(ev){ev.prompt();ev=null}else modal('تثبيت التطبيق','<p>آيفون: افتح اللينك في Safari ثم زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».<br>أندرويد: قائمة Chrome ⋮ ثم «تثبيت التطبيق».<br>الكمبيوتر: أيقونة التثبيت في شريط العنوان في Chrome أو Edge.</p>',()=>{},'حسنًا')}})();
 </script>
 </body>
 </html>
