@@ -339,13 +339,15 @@ const HK={ot:'أوفر تايم (ساعة)',late:'تأخير (ساعة)',abs:'غ
 function calc(e){
  const D=range(F,T),ms=[...new Set(D.map(d=>d.slice(0,7)))],dv=+e.div||26,day=(+e.salary||0)/dv,req=+e.req||7,rate=day/req,L=[],inc=[],notes=[];
  /* الأساسي: الشهر الكامل = أيام القسمة، وجزء الشهر = أيام العمل فيه بدون أيام الراحة */
- let base=0;ms.forEach(m=>{const S_=D.filter(d=>d.startsWith(m));base+=S_.length==mdays(m)?dv:Math.min(dv,S_.filter(d=>!OFF().includes(new Date(d+'T12:00Z').getUTCDay())).length)});
+ const linked=aEmps.some(a=>sid(a)===e.id&&S[a.src]?.state=='ok'),tracked=e.mode!=='manual'&&(linked||D.some(d=>att[e.id+'~'+d]));
+ const came=d=>{const x=dayInfo(e,d);return !!x.src};
+ const P=D.filter(d=>(!e.start||d>=e.start)&&(!tracked||d<today()||d==today()&&came(d)));
+ let base=0;ms.forEach(m=>{const S_=P.filter(d=>d.startsWith(m));base+=S_.length==mdays(m)?dv:Math.min(dv,S_.filter(d=>!OFF().includes(new Date(d+'T12:00Z').getUTCDay())).length)});
  const k=e.id+F+T,work=ov[k]??base,due=R(work*day),add=(g,date,text,v)=>L.push({g,date,text,v:R(v)});
- let lateM=0,otM=0,mins=0,absN=0;const linked=aEmps.some(a=>sid(a)===e.id&&S[a.src]?.state=='ok');
- const tracked=e.mode!=='manual'&&(linked||D.some(d=>att[e.id+'~'+d]));
+ let lateM=0,otM=0,mins=0,absN=0;const days=[];
  if(!tracked)notes.push('المرتب يدوي: لا يُخصم ولا يُضاف من البصمة');
- if(T>today())notes.push('الفترة لم تنتهِ بعد، والأيام القادمة محسوبة ضمن الأساسي');
- if(tracked)D.forEach(d=>{if(d>today())return;const x=dayInfo(e,d);if(x.status=='غياب'){absN++;return add('abs',d,x.note||'غياب',-day)}
+ if(tracked&&T>today())notes.push('الفترة لم تنتهِ بعد، فالحساب حتى اليوم فقط');
+ if(tracked)P.forEach(d=>{const x=dayInfo(e,d);if(x.src&&x.status!='غياب')days.push([d,x.in||'-',x.out||'-',x.late+x.early,x.ot,x.status]);if(x.status=='غياب'){absN++;return add('abs',d,x.note||'غياب',-day)}
   if(x.status=='إجازة')return;
   if(x.src&&(!x.in||!x.out))notes.push(d+': البصمة ناقصة (حضور أو انصراف)، راجعها');
   if(x.in&&x.out)mins+=(mi(x.out)-mi(x.in)+1440)%1440;
@@ -369,7 +371,7 @@ function calc(e){
     if(miss&&/أيام_التارجت|نسبة_التحقيق|الإيراد|الحالات/.test(i.formula))throw Error('إيراد ناقص لعدد '+miss+' يوم');x.v=R(run(i.formula,vars))}catch(er){x.err=er.message;bad=true}
    inc.push(x)})});
  const s=g=>R(L.filter(l=>l.g==g).reduce((a,l)=>a+Math.abs(l.v),0));
- const c={e,day:R(day),rate:R(rate),req,absN,work,due,tracked,mins,L,inc,notes,bad,hit,lateM,otM,ot:s('ot'),add:s('add'),late:s('late'),abs:Math.min(s('abs'),due),ded:s('ded')};
+ const c={e,days,warn:!tracked&&e.mode!=='manual',day:R(day),rate:R(rate),req,absN,work,due,tracked,mins,L,inc,notes,bad,hit,lateM,otM,ot:s('ot'),add:s('add'),late:s('late'),abs:Math.min(s('abs'),due),ded:s('ded')};
  c.net=R(due+c.ot+c.add-c.late-c.abs-c.ded);c.iv=R(inc.reduce((a,x)=>a+(x.v||0),0));c.total=R(c.net+c.iv);return c}
 
 /* التقرير المطبوع */
@@ -386,7 +388,8 @@ function slip(c,m){const e=c.e,sal=m!='inc',iv=m!='sal';
  if(iv){c.inc.forEach(x=>sum.push(['تارجت: '+esc(x.name)+' ('+x.m+')',x.err?esc(x.err):fmt(x.v)]));sum.push(['<b>إجمالي التارجت</b>',c.bad?'غير مكتمل':'<b>'+fmt(c.iv)+'</b>'])}
  return `<section class="slip"><div class="head"><b>gama-hr27</b><small>eldeep-erp</small></div><h2>${{sal:'مفردات مرتب',inc:'كشف حافز',all:'مفردات مرتب وحافز'}[m]}</h2><p>${period()}</p>
  <div class="info">${[['اسم الموظف',esc(e.name)],['المهنة',esc(e.job||'-')],['الفرع / الوردية',esc((e.branch||'-')+' / '+e.shift)],['قيمة اليوم / الساعة',fmt(c.day)+' / '+fmt(c.rate)+' ('+c.req+' ساعات)']].map(x=>`<div><small>${x[0]}</small><b>${x[1]}</b></div>`).join('')}</div>
- <h3>ملخص المرتب</h3>${tb(['البيان','القيمة'],sum)}
+ ${c.warn?'<p style="border:2px solid #c00;color:#c00;padding:6px"><b>تنبيه: الموظف غير مربوط بالحضور، فالمبلغ هو الأساسي بدون أي حضور أو غياب</b></p>':''}<h3>ملخص المرتب</h3>${tb(['البيان','القيمة'],sum)}
+ ${sal&&c.tracked?`<h3>أيام الحضور المحتسبة (${c.days.length})</h3>${tb(['التاريخ','حضور','انصراف','تأخير (دقيقة)','إضافي (دقيقة)','الحالة'],c.days)}`:''}
  ${sal?`<h3>معاملات الأرشيف</h3>${tb(['التاريخ','الإجراء','البيان','يضاف','يخصم'],mine.map(r=>[r.date,esc(r.type),esc(r.note||'-'),sg(r.type)>0?fmt(r.amount):'-',sg(r.type)<0?fmt(r.amount):'-']))}`:''}
  ${iv?`<h3>تفاصيل حساب التارجت</h3>${tb(['البند','الحساب','المبلغ'],c.inc.map(x=>[esc(x.name),`${esc(x.formula)}<br><small>${esc(x.nums)}</small>`,x.err?esc(x.err):fmt(x.v)]))}`:''}
  <div class="grand">${m=='sal'?'صافي المرتب':m=='inc'?'صافي الحافز':'الإجمالي المستحق'}: ${c.bad&&iv?'غير مكتمل':fmt(m=='sal'?c.net:m=='inc'?c.iv:c.total)+' جنيه'}</div>
@@ -440,9 +443,9 @@ V.att=[()=>card('الحضور والانصراف',`<div class="bar"><select id="
 
 /* الموظف */
 empForm=function(e={}){const f=(id,l,v,t='text')=>`<label>${l}<input id="${id}" type="${t}" value="${esc(v)}"></label>`;
- modal(e.id?'تعديل موظف':'إضافة موظف',`<div class="grid">${f('f_n','الاسم',e.name)}${f('f_j','الوظيفة',e.job)}${f('f_b','الفرع',e.branch)}<label>الوردية<select id="f_s">${opt(['صباحي','مسائي','ليلي'],e.shift)}</select></label>${f('f_sal','الراتب الأساسي',e.salary,'number')}${f('f_dv','يقسم على (يوم)',e.div??26,'number')}${f('f_rq','ساعات العمل المطلوبة يومياً',e.req??7,'number')}<label>طريقة الحساب<select id="f_md"><option value="auto">مرتبط بالبصمة</option><option value="manual" ${e.mode==='manual'?'selected':''}>يدوي (بدون بصمة)</option></select></label>${f('f_f','من الساعة',e.from||e.time||'09:00','time')}${f('f_t','إلى الساعة',e.to||'17:00','time')}${f('f_p','الموبايل',e.phone)}</div>`,()=>{
+ modal(e.id?'تعديل موظف':'إضافة موظف',`<div class="grid">${f('f_n','الاسم',e.name)}${f('f_j','الوظيفة',e.job)}${f('f_b','الفرع',e.branch)}<label>الوردية<select id="f_s">${opt(['صباحي','مسائي','ليلي'],e.shift)}</select></label>${f('f_sal','الراتب الأساسي',e.salary,'number')}${f('f_dv','يقسم على (يوم)',e.div??26,'number')}${f('f_st','تاريخ بداية العمل (اختياري)',e.start||'','date')}${f('f_rq','ساعات العمل المطلوبة يومياً',e.req??7,'number')}<label>طريقة الحساب<select id="f_md"><option value="auto">مرتبط بالبصمة</option><option value="manual" ${e.mode==='manual'?'selected':''}>يدوي (بدون بصمة)</option></select></label>${f('f_f','من الساعة',e.from||e.time||'09:00','time')}${f('f_t','إلى الساعة',e.to||'17:00','time')}${f('f_p','الموبايل',e.phone)}</div>`,()=>{
  const v=i=>$('#'+i).value.trim(),n=v('f_n');if(!n){toast('اكتب الاسم');return false}const from=v('f_f'),to=v('f_t'),id=e.id||uid();
- push({['emps/'+id]:{...e,id,name:n,job:v('f_j'),branch:v('f_b'),shift:v('f_s'),salary:+v('f_sal')||0,div:+v('f_dv')||26,from,to,time:from,req:+v('f_rq')||7,hours:+v('f_rq')||7,mode:v('f_md'),phone:v('f_p')}})})};
+ push({['emps/'+id]:{...e,id,name:n,job:v('f_j'),branch:v('f_b'),shift:v('f_s'),salary:+v('f_sal')||0,div:+v('f_dv')||26,from,to,time:from,req:+v('f_rq')||7,hours:+v('f_rq')||7,mode:v('f_md'),start:v('f_st'),phone:v('f_p')}})})};
 /* الإعدادات ونقل بيانات الحوافز */
 const [oset,osetEv]=V.set;
 V.set=[()=>oset()+`<div class="card"><div class="grid"><label>معامل ساعة الأوفر تايم<input id="c_o" type="number" step="0.25" value="${cfg.ot}"></label><label>دقائق سماح التأخير<input id="c_g" type="number" value="${cfg.grace}"></label><button class="btn" id="c_s">حفظ</button><button class="btn o" id="c_i">استيراد نسخة الحوافز (json)</button></div></div>`,
